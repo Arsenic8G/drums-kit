@@ -150,6 +150,9 @@ static void pollMidi() {
                 feedSysExByte(pkt.byte2);
                 feedSysExByte(pkt.byte3);
                 break;
+            case 0xF: // одиночный системный байт
+                feedSysExByte(pkt.byte1);
+                break;
             default:
                 break;
         }
