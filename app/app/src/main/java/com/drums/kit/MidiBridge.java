@@ -70,7 +70,12 @@ public class MidiBridge {
                 @Override
                 public void onDeviceAdded(MidiDeviceInfo device) { if (!opened) openFirst(); }
                 @Override
-                public void onDeviceRemoved(MidiDeviceInfo device) { closeDevice(); }
+                public void onDeviceRemoved(MidiDeviceInfo device) {
+                    if (openDevice != null && openDevice.getInfo().getId() == device.getId()) {
+                        closeDevice();
+                        openFirst();
+                    }
+                }
             };
 
     public MidiBridge(Context ctx, Listener listener) {
@@ -108,7 +113,12 @@ public class MidiBridge {
             listener.onStatus("Pico не найдена — вставьте USB-MIDI");
             return;
         }
-        final MidiDeviceInfo info = devs[0];
+        MidiDeviceInfo candidate = pickDevice(devs);
+        if (candidate == null) {
+            listener.onStatus("USB-MIDI: найдены устройства, но не Pico/Drums");
+            return;
+        }
+        final MidiDeviceInfo info = candidate;
         midiManager.openDevice(info, device -> {
             if (device == null) {
                 listener.onStatus("Не удалось открыть MIDI-устройство");
@@ -134,6 +144,24 @@ public class MidiBridge {
             listener.onStatus("USB-MIDI: " + info.getProperties().getString(MidiDeviceInfo.PROPERTY_NAME,
                     "подключено") + " — играйте");
         }, handler);
+    }
+
+    /**
+     * Выбирает USB-MIDI устройство Pico. Приоритет — имя Drums/Pico,
+     * но подойдёт любое USB-MIDI устройство с входным и выходным портами.
+     * Виртуальные и Bluetooth MIDI-устройства пропускаем.
+     */
+    private static MidiDeviceInfo pickDevice(MidiDeviceInfo[] devs) {
+        MidiDeviceInfo fallback = null;
+        for (MidiDeviceInfo info : devs) {
+            if (info.getType() != MidiDeviceInfo.TYPE_USB) continue;
+            if (info.getInputPortCount() < 1 || info.getOutputPortCount() < 1) continue;
+            String name = info.getProperties().getString(MidiDeviceInfo.PROPERTY_NAME, "");
+            String lc = name.toLowerCase();
+            if (lc.contains("drums") || lc.contains("pico")) return info;
+            if (fallback == null) fallback = info;
+        }
+        return fallback;
     }
 
     private void closeDevice() {
